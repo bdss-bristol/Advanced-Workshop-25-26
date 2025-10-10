@@ -1,4 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
+from time import sleep
+
+from streamlit import session_state
 
 import processor
 import streamlit as st
@@ -16,38 +19,52 @@ def dashboard_loop():
         st.session_state.started = False
 
     if not st.session_state.started:
-        # Input fields (only show before streaming starts)
-        input_cols = st.columns(2)
-        with input_cols[0]:
-            topic_name = st.text_input("Enter topic name:", key="topic")
-        with input_cols[1]:
-            server_name = st.text_input("Enter bootstrap.server:", key="server")
+        st.checkbox("Use SSL", key="use_ssl")
+        with st.form("view_form"):
 
-        query = st.text_input("Enter SQL query over stream:", key="query")
+            # input fields for stream
+            input_cols = st.columns(2)
+            with input_cols[0]:
+                st.text_input("Enter topic name:", key="topic")
+            with input_cols[1]:
+                st.text_input("Enter bootstrap.server:", key="server")
+
+            st.text_input("Enter SQL query over stream:", key="query")
+
+            if session_state.use_ssl:
+                ssl_cols = st.columns(2)
+                with ssl_cols[0]:
+                    st.text_input("Enter username:", key="username")
+                with ssl_cols[1]:
+                    st.text_input("Enter password:", key="password",type="password")
+
+            submitted = st.form_submit_button("Start Streaming")
+
 
         # Button to start streaming
-        if st.button("Start Streaming"):
-            if not st.session_state.topic or not st.session_state.server or not st.session_state.query:
+        if submitted:
+            # validation using session_state values
+            if not st.session_state.get("topic") or not st.session_state.get("server") or not st.session_state.get(
+                    "query"):
                 st.info("Please fill in all fields to start streaming.")
             else:
-                # Save values and mark as started
                 st.session_state.started = True
-                st.session_state.topic_name = st.session_state.topic
-                st.session_state.server_name = st.session_state.server
-                st.session_state.query_text = st.session_state.query
-                st.rerun()  # rerun to hide input fields
+                st.rerun()
         return
 
     # Once started, hide inputs and begin streaming
     stream_processor = processor.StreamDFProcessor(
-        st.session_state.topic_name,
-        st.session_state.server_name,
-        st.session_state.query_text
+        topic = st.session_state.topic,
+        server = st.session_state.server,
+        query = st.session_state.query,
+        use_ssl = st.session_state.use_ssl,
+        username = st.session_state.username if "username" in st.session_state.keys() else None,
+        password = st.session_state.password if "password" in st.session_state.keys() else None,
     )
 
     gen = stream_processor.update_df()
 
-    st.text(st.session_state.query_text)
+    st.text(st.session_state.query)
     placeholder = st.empty()
     st.write("Listening for messages...")
 
