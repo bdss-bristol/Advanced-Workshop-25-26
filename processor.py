@@ -6,7 +6,7 @@ from confluent_kafka import Consumer
 from typing import Generator
 
 class StreamDFProcessor:
-    def __init__(self, topic: str, server: str, query: str, batch_size: int = 50):
+    def __init__(self, topic: str, server: str, query: str, batch_size: int = 30):
         self.query = query
         self.batch_size = batch_size
         self.consumer = Consumer({
