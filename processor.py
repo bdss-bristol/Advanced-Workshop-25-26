@@ -9,12 +9,22 @@ class StreamDFProcessor:
     def __init__(self, topic: str, server: str, query: str, batch_size: int = 30, use_ssl: bool = False, username: str = None, password: str = None):
         self.query = query
         self.batch_size = batch_size
-        self.consumer = Consumer({
+        properties = {
             'bootstrap.servers': server,
             'group.id': 'streamalyze-group',
-            "auto.offset.reset": 'earliest',
-        })
+            "auto.offset.reset": 'latest',
+        }
+
+        if use_ssl:
+            properties['security.protocol'] = 'SASL_SSL'
+            properties['sasl.username'] = username
+            properties['sasl.password'] = password
+            properties['sasl.mechanism'] = "PLAIN"
+
+        # make consumer
+        self.consumer = Consumer(properties)
         self.consumer.subscribe([topic])
+
         self.buffer = []
         self.stream_df = pd.DataFrame()  # Keep full DataFrame in memory
 
