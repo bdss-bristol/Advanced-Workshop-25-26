@@ -38,14 +38,18 @@ def dashboard_loop():
                 with ssl_cols[1]:
                     st.text_input("Enter password:", key="password",type="password")
 
+            st.selectbox("View as",("DataFrame","Bar chart"),key="view")
+
             submitted = st.form_submit_button("Start Streaming")
 
 
         # Button to start streaming
         if submitted:
             # validation using session_state values
-            if not st.session_state.get("topic") or not st.session_state.get("server") or not st.session_state.get(
-                    "query"):
+            if (not st.session_state.get("topic")
+                    or not st.session_state.get("server")
+                    or not st.session_state.get("query")
+            ):
                 st.info("Please fill in all fields to start streaming.")
             else:
                 st.session_state.started = True
@@ -68,8 +72,19 @@ def dashboard_loop():
     placeholder = st.empty()
     st.write("Listening for messages...")
 
+
     for df in gen:
-        placeholder.dataframe(df)
+        if session_state.view == "DataFrame":
+            placeholder.dataframe(df)
+        elif session_state.view == "Bar chart":
+
+            x_col = df.select_dtypes(include=["object"]).columns[0]
+            y_col = df.select_dtypes(include=["number"]).columns[0]
+            if not x_col or not y_col:
+                st.info("Waiting for messages to infer columns...")
+                continue
+
+            placeholder.bar_chart(df, x=x_col, y=y_col)
 
 
 if __name__ == '__main__':
