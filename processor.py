@@ -1,4 +1,6 @@
 import dataclasses
+from datetime import datetime
+import json
 from enum import Enum
 from io import StringIO
 
@@ -25,9 +27,18 @@ class StreamDFProcessor:
         print("ksk")
         self.last_error = str(err)
 
-    def __init__(self, topic: str, server: str, query: str, batch_size: int = 30, use_ssl: bool = False, username: str = None, password: str = None):
+    def __init__(self,
+                 topic: str,
+                 server: str,
+                 query: str,
+                 batch_size: int = 30,
+                 add_timestamp: bool = False,
+                 use_ssl: bool = False,
+                 username: str = None,
+                 password: str = None):
         self.query = query
         self.batch_size = batch_size
+        self.add_timestamp = add_timestamp
         properties = {
             'bootstrap.servers': server,
             'group.id': 'streamalyze-group',
@@ -52,12 +63,18 @@ class StreamDFProcessor:
               f"Topic: {topic}\n"
               f"Server: {server}\n"
               f"Query: {query}\n"
+              f"Add Timestamp: {add_timestamp}\n"
               f"Use ssl: {use_ssl}\n"
               f"Username: {username}\n"
               f"Password: {password}\n")
 
     def stop(self):
         self.consumer.close()
+
+    def _preprocess(self,event_json:dict) -> dict:
+        if self.add_timestamp:
+            event_json["timestamp"] = datetime.now().isoformat()
+        return event_json
 
     def update_df(self) -> Generator[ProcessOutput, None, None]:
         while True:
@@ -76,9 +93,9 @@ class StreamDFProcessor:
 
             try:
                 # Convert Kafka JSON message to dict
-                event_json_str = event.value().decode("utf-8")
-                print(event_json_str)
-                self.buffer.append(pd.read_json(StringIO(event_json_str)).to_dict(orient='records')[0])
+                event_json = self._preprocess(json.loads(event.value().decode("utf-8")))
+                print(event_json)
+                self.buffer.append(event_json)
             except Exception as e:
                 print("Failed to parse message:", e)
                 yield ProcessOutput(f"Failed to parse message: {e}", ProcessResult.MSG)

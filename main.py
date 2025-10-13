@@ -28,6 +28,7 @@ def dashboard_loop():
                 st.text_input("Enter bootstrap.server:", key="server")
 
             st.text_input("Enter SQL query over stream:", key="query")
+            st.checkbox("Add timestamp", key="add_timestamp")
 
             if session_state.use_ssl:
                 ssl_cols = st.columns(2)
@@ -61,6 +62,7 @@ def dashboard_loop():
         use_ssl=st.session_state.use_ssl,
         username=st.session_state.username if "username" in st.session_state.keys() else None,
         password=st.session_state.password if "password" in st.session_state.keys() else None,
+        add_timestamp=st.session_state.add_timestamp,
     )
 
     gen = stream_processor.update_df()
