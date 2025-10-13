@@ -56,6 +56,9 @@ class StreamDFProcessor:
               f"Username: {username}\n"
               f"Password: {password}\n")
 
+    def stop(self):
+        self.consumer.close()
+
     def update_df(self) -> Generator[ProcessOutput, None, None]:
         while True:
 
