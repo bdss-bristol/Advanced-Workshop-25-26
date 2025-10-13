@@ -1,11 +1,30 @@
+import dataclasses
+from enum import Enum
 from io import StringIO
 
 import pandas as pd
 import duckdb
 from confluent_kafka import Consumer
-from typing import Generator
+from typing import Generator, Any, Tuple
+
+
+class ProcessResult(Enum):
+    SUCCESS = 0
+    MSG = 1
+    ERROR = 2
+
+@dataclasses.dataclass
+class ProcessOutput:
+    output: Any
+    status: ProcessResult
 
 class StreamDFProcessor:
+    last_error = None
+
+    def error_callback(self, err: str):
+        print("ksk")
+        self.last_error = str(err)
+
     def __init__(self, topic: str, server: str, query: str, batch_size: int = 30, use_ssl: bool = False, username: str = None, password: str = None):
         self.query = query
         self.batch_size = batch_size
@@ -13,6 +32,7 @@ class StreamDFProcessor:
             'bootstrap.servers': server,
             'group.id': 'streamalyze-group',
             "auto.offset.reset": 'latest',
+            'error_cb': self.error_callback,
         }
 
         if use_ssl:
@@ -36,13 +56,19 @@ class StreamDFProcessor:
               f"Username: {username}\n"
               f"Password: {password}\n")
 
-    def update_df(self) -> Generator[pd.DataFrame, None, None]:
+    def update_df(self) -> Generator[ProcessOutput, None, None]:
         while True:
+
+            if self.last_error is not None:
+                yield ProcessOutput(f"Connection error: {self.last_error}",ProcessResult.ERROR)
+                continue
+
             event = self.consumer.poll(timeout=1.0)
             if event is None:
                 continue
             if event.error():
                 print("Kafka error:", event.error())
+                yield ProcessOutput(f"Failed to read from Kafka: {event.error()}", ProcessResult.ERROR)
                 continue
 
             try:
@@ -52,6 +78,7 @@ class StreamDFProcessor:
                 self.buffer.append(pd.read_json(StringIO(event_json_str)).to_dict(orient='records')[0])
             except Exception as e:
                 print("Failed to parse message:", e)
+                yield ProcessOutput(f"Failed to parse message: {e}", ProcessResult.MSG)
                 continue
 
             # Process batch
@@ -63,5 +90,9 @@ class StreamDFProcessor:
                 self.stream_df = pd.concat([self.stream_df, batch_df], ignore_index=True)
 
                 # Query DuckDB directly from the DataFrame
-                result_df = duckdb.query_df(self.stream_df, 'stream', self.query).to_df()
-                yield result_df
+                try:
+                    result_df = duckdb.query_df(self.stream_df, 'stream', self.query).to_df()
+                    yield ProcessOutput(output=result_df, status=ProcessResult.SUCCESS)
+                except Exception as e:
+                    print("Failed to query result:", e)
+                    yield ProcessOutput(output=f"Error in query: {e}", status=ProcessResult.ERROR)
