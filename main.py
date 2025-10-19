@@ -37,7 +37,7 @@ def dashboard_loop():
                 with ssl_cols[1]:
                     st.text_input("Enter password:", key="password", type="password")
 
-            st.selectbox("View as", ("DataFrame", "Bar chart"), key="view")
+            st.selectbox("View as", ("Table", "Bar chart", "Time series"), key="view")
 
             submitted = st.form_submit_button("Start Streaming")
 
@@ -107,7 +107,7 @@ def dashboard_loop():
 
         df = output.output
 
-        if session_state.view == "DataFrame":
+        if session_state.view == "Table":
             placeholder.dataframe(df)
         elif session_state.view == "Bar chart":
             # guard for missing columns
@@ -117,9 +117,10 @@ def dashboard_loop():
             except Exception:
                 st.info("Waiting for messages to infer columns...")
                 continue
-
             placeholder.bar_chart(df, x=x_col, y=y_col)
 
+        elif session_state.view == "Time series":
+            placeholder.line_chart(df)
 
 if __name__ == '__main__':
     dashboard_loop()
